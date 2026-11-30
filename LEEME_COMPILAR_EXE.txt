@@ -1,0 +1,44 @@
+CREADOR DE TIME-LAPSE — COMPILAR LA APLICACIÓN WINDOWS (.EXE)
+================================================================
+
+IMPORTANTE
+Este paquete contiene el proyecto listo para compilar el ejecutable de Windows
+en un servidor de GitHub. No necesitas instalar Python en tu computador.
+GitHub ejecutará Python únicamente en su servidor para construir el EXE.
+
+PASOS
+
+1. Entra en https://github.com e inicia sesión o crea una cuenta gratuita.
+2. Crea un repositorio nuevo (New repository). Ponle, por ejemplo,
+   "creador-timelapse". Puedes dejarlo privado.
+3. Descomprime este paquete en tu computador.
+4. En el repositorio, pulsa "Add file" > "Upload files".
+5. Sube TODO el contenido de esta carpeta, incluida la carpeta oculta
+   ".github" y su subcarpeta "workflows". Si no ves ".github", activa
+   "mostrar archivos ocultos" en el Explorador de Windows.
+6. Pulsa "Commit changes".
+7. En GitHub abre la pestaña "Actions". Debe aparecer
+   "Construir EXE para Windows". Si no se inició automáticamente,
+   entra en ese flujo, pulsa "Run workflow" y confirma.
+8. Espera a que termine con una marca verde.
+9. Abre la ejecución completada. En la parte inferior, en "Artifacts",
+   descarga "TimeLapse-Windows".
+10. Descomprime ese archivo. Encontrarás TimeLapse.exe.
+    Ya podrás abrirlo con doble clic en Windows.
+
+USO DEL PROGRAMA
+- Selecciona la carpeta con las fotografías.
+- Escoge orden por fecha EXIF o por nombre.
+- Elige FPS y resolución.
+- Añade música si quieres.
+- Selecciona dónde guardar el MP4 y pulsa CREAR VIDEO.
+
+NOTAS
+- No necesitas instalar Python en tu PC.
+- Se necesita internet para que GitHub compile el EXE.
+- El EXE puede mostrar una advertencia de Windows SmartScreen al ser
+  una aplicación propia sin firma digital. Si aparece, verifica que
+  lo descargaste de tu propio repositorio antes de ejecutarlo.
+- No compartas fotografías privadas en el repositorio. Este proyecto
+  solo contiene el programa; las fotos permanecen en tu computador.
+- El EXE es un artefacto temporal en GitHub durante 14 días; descárgalo.

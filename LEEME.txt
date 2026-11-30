@@ -1,0 +1,31 @@
+CREADOR DE TIME-LAPSE PARA WINDOWS
+===================================
+
+QUÉ INCLUYE
+- timelapse.py: aplicación con ventana para crear el video.
+- INICIAR.bat: instala las librerías necesarias y abre la aplicación.
+
+REQUISITO
+Instala Python 3 para Windows desde https://www.python.org/downloads/
+Durante la instalación, activa la casilla "Add Python to PATH".
+También puedes instalarlo desde Microsoft Store.
+
+CÓMO USARLO
+1. Descomprime esta carpeta en tu PC.
+2. Haz doble clic en INICIAR.bat. La primera vez necesita internet para instalar componentes.
+3. Selecciona la carpeta donde están TODAS las fotografías.
+4. Elige el orden:
+   - Fecha de captura (EXIF): recomendado si las fotos conservan sus datos originales.
+   - Nombre de archivo: útil si están numeradas en secuencia.
+5. Selecciona los FPS. 15 FPS es un buen punto de partida.
+6. Elige resolución y, si quieres, una pista de audio.
+7. Pulsa CREAR VIDEO y espera a que termine.
+
+NOTAS
+- El video se guarda como MP4 en la ruta que elijas.
+- No se modifican ni borran las fotos originales.
+- Si las fotos tienen proporciones distintas, se ajustan sin deformarse y se añaden bandas negras cuando hace falta.
+- En modo "Original de la primera foto", todas las imágenes se ajustan a las dimensiones de la primera.
+- El audio se repite si es más corto que el video y se corta al terminar el video.
+- Mantén las fotos de una misma secuencia en una sola carpeta.
+- Para miles de fotos o resolución 4K, el proceso puede tardar y requiere espacio libre en disco.
