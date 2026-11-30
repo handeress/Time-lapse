@@ -18,7 +18,7 @@ EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
 def natural_key(value):
     return [int(x) if x.isdigit() else x.lower()
-            for x in re.split(r"(\\d+)", value)]
+            for x in re.split(r"(\d+)", value)]
 
 def photo_datetime(path):
     try:
@@ -35,41 +35,72 @@ def photo_datetime(path):
     except Exception:
         return 0
 
-def get_dimensions(mode):
-    return {
-        "Full HD horizontal (1920 × 1080)": (1920, 1080),
-        "Full HD vertical (1080 × 1920)": (1080, 1920),
-        "4K horizontal (3840 × 2160)": (3840, 2160),
-        "Original de la primera foto": None,
-    }[mode]
+RATIOS = {
+    "16:9 horizontal": (16, 9),
+    "9:16 vertical": (9, 16),
+    "1:1 cuadrado": (1, 1),
+    "4:3 horizontal": (4, 3),
+    "3:2 horizontal": (3, 2),
+    "Original de la primera foto": None,
+}
 
-def prepare_frame(path, size):
+FRAMING = [
+    "Rellenar y recortar - centro",
+    "Rellenar y recortar - arriba",
+    "Rellenar y recortar - abajo",
+    "Mostrar foto completa - bandas negras",
+]
+
+def get_dimensions(ratio_name, quality, first_path):
+    ratio = RATIOS[ratio_name]
+    if ratio is None:
+        with Image.open(first_path) as im:
+            w, h = ImageOps.exif_transpose(im).size
+        # H.264 yuv420p requiere dimensiones pares.
+        return (max(2, w - w % 2), max(2, h - h % 2))
+    rw, rh = ratio
+    long_side = 3840 if quality == "4K" else 1920
+    if rw >= rh:
+        w = long_side
+        h = round(w * rh / rw)
+    else:
+        h = long_side
+        w = round(h * rw / rh)
+    return (max(2, w - w % 2), max(2, h - h % 2))
+
+def prepare_frame(path, size, framing):
     with Image.open(path) as source:
         im = ImageOps.exif_transpose(source).convert("RGB")
-        if size is None:
-            target = im.size
-        else:
-            target = size
-        # Ajustar sin deformar: agrega bandas si la proporción es diferente.
-        fitted = ImageOps.contain(im, target, method=Image.Resampling.LANCZOS)
-        canvas = Image.new("RGB", target, (0, 0, 0))
-        x = (target[0] - fitted.width) // 2
-        y = (target[1] - fitted.height) // 2
-        canvas.paste(fitted, (x, y))
-        return canvas
+        if framing.startswith("Mostrar foto completa"):
+            fitted = ImageOps.contain(im, size, method=Image.Resampling.LANCZOS)
+            canvas = Image.new("RGB", size, (0, 0, 0))
+            canvas.paste(fitted, ((size[0] - fitted.width) // 2,
+                                  (size[1] - fitted.height) // 2))
+            return canvas
+        centering = (0.5, 0.5)
+        if framing.endswith("arriba"):
+            centering = (0.5, 0.0)
+        elif framing.endswith("abajo"):
+            centering = (0.5, 1.0)
+        return ImageOps.fit(im, size, method=Image.Resampling.LANCZOS,
+                            centering=centering)
 
 class App:
     def __init__(self, root):
         self.root = root
         root.title("Creador de Time-lapse")
-        root.geometry("690x520")
-        root.minsize(630, 480)
+        root.geometry("740x640")
+        root.minsize(680, 600)
 
         self.folder = tk.StringVar()
         self.output = tk.StringVar()
         self.music = tk.StringVar()
         self.sort_mode = tk.StringVar(value="Fecha de captura (EXIF)")
         self.fps = tk.IntVar(value=15)
+        self.reverse = tk.BooleanVar(value=False)
+        self.ratio = tk.StringVar(value="16:9 horizontal")
+        self.quality = tk.StringVar(value="Full HD")
+        self.framing = tk.StringVar(value=FRAMING[0])
         self.resolution = tk.StringVar(value="Full HD horizontal (1920 × 1080)")
         self.status = tk.StringVar(value="Selecciona la carpeta que contiene las fotografías.")
         self.progress = tk.DoubleVar(value=0)
@@ -94,24 +125,32 @@ class App:
         ttk.Spinbox(frame, from_=1, to=60, textvariable=self.fps, width=8).grid(row=5, column=1, sticky="w", pady=5)
         ttk.Label(frame, text="fotogramas por segundo (más alto = más rápido)").grid(row=5, column=2, sticky="w", pady=5)
 
-        ttk.Label(frame, text="RESOLUCIÓN").grid(row=6, column=0, sticky="w", pady=5)
-        ttk.Combobox(frame, textvariable=self.resolution, state="readonly",
-                     values=["Full HD horizontal (1920 × 1080)",
-                             "Full HD vertical (1080 × 1920)",
-                             "4K horizontal (3840 × 2160)",
-                             "Original de la primera foto"]).grid(row=6, column=1, columnspan=2, sticky="ew", pady=5)
+        ttk.Checkbutton(frame, text="Reproducir en orden inverso (última foto primero)",
+                        variable=self.reverse).grid(row=6, column=0, columnspan=3, sticky="w", pady=(6, 8))
 
-        ttk.Label(frame, text="MÚSICA (OPCIONAL)").grid(row=7, column=0, sticky="w", pady=(18, 5))
-        ttk.Entry(frame, textvariable=self.music).grid(row=8, column=0, columnspan=2, sticky="ew", padx=(0, 8))
-        ttk.Button(frame, text="Elegir audio…", command=self.choose_music).grid(row=8, column=2)
+        ttk.Label(frame, text="FORMATO / PROPORCIÓN").grid(row=7, column=0, sticky="w", pady=5)
+        ttk.Combobox(frame, textvariable=self.ratio, state="readonly",
+                     values=list(RATIOS)).grid(row=7, column=1, columnspan=2, sticky="ew", pady=5)
 
-        ttk.Separator(frame).grid(row=9, column=0, columnspan=3, sticky="ew", pady=18)
+        ttk.Label(frame, text="CALIDAD").grid(row=8, column=0, sticky="w", pady=5)
+        ttk.Combobox(frame, textvariable=self.quality, state="readonly",
+                     values=["Full HD", "4K"]).grid(row=8, column=1, columnspan=2, sticky="ew", pady=5)
+
+        ttk.Label(frame, text="ENCUADRE").grid(row=9, column=0, sticky="w", pady=5)
+        ttk.Combobox(frame, textvariable=self.framing, state="readonly",
+                     values=FRAMING).grid(row=9, column=1, columnspan=2, sticky="ew", pady=5)
+
+        ttk.Label(frame, text="MÚSICA (OPCIONAL)").grid(row=10, column=0, sticky="w", pady=(18, 5))
+        ttk.Entry(frame, textvariable=self.music).grid(row=11, column=0, columnspan=2, sticky="ew", padx=(0, 8))
+        ttk.Button(frame, text="Elegir audio…", command=self.choose_music).grid(row=11, column=2)
+
+        ttk.Separator(frame).grid(row=12, column=0, columnspan=3, sticky="ew", pady=18)
         self.run_button = ttk.Button(frame, text="CREAR VIDEO", command=self.start)
-        self.run_button.grid(row=10, column=0, columnspan=3, sticky="ew", ipady=8)
-        ttk.Progressbar(frame, variable=self.progress, maximum=100).grid(row=11, column=0, columnspan=3, sticky="ew", pady=(16, 6))
-        ttk.Label(frame, textvariable=self.status, wraplength=640).grid(row=12, column=0, columnspan=3, sticky="w")
-        ttk.Label(frame, text="Las fotos originales no se modifican. Las imágenes se ajustan sin deformarse.",
-                  foreground="#555").grid(row=13, column=0, columnspan=3, sticky="w", pady=(16, 0))
+        self.run_button.grid(row=13, column=0, columnspan=3, sticky="ew", ipady=8)
+        ttk.Progressbar(frame, variable=self.progress, maximum=100).grid(row=14, column=0, columnspan=3, sticky="ew", pady=(16, 6))
+        ttk.Label(frame, textvariable=self.status, wraplength=640).grid(row=15, column=0, columnspan=3, sticky="w")
+        ttk.Label(frame, text="Las fotos originales no se modifican. Recorte o bandas según el encuadre elegido.",
+                  foreground="#555").grid(row=16, column=0, columnspan=3, sticky="w", pady=(16, 0))
 
     def choose_folder(self):
         path = filedialog.askdirectory()
@@ -150,6 +189,8 @@ class App:
             photos.sort(key=photo_datetime)
         else:
             photos.sort(key=lambda p: natural_key(p.name))
+        if self.reverse.get():
+            photos.reverse()
         try:
             fps = int(self.fps.get())
             if not 1 <= fps <= 60:
@@ -164,20 +205,17 @@ class App:
         self.run_button.config(state="disabled")
         self.progress.set(0)
         self.status.set(f"Preparando {len(photos):,} fotografías…")
-        args = (photos, output, fps, get_dimensions(self.resolution.get()), music)
+        size = get_dimensions(self.ratio.get(), self.quality.get(), photos[0])
+        args = (photos, output, fps, size, self.framing.get(), music)
         threading.Thread(target=self.render, args=args, daemon=True).start()
 
     def ui(self, fn):
         self.root.after(0, fn)
 
-    def render(self, photos, output, fps, size, music):
+    def render(self, photos, output, fps, size, framing, music):
         temp_video = None
         try:
             output.parent.mkdir(parents=True, exist_ok=True)
-            if size is None:
-                with Image.open(photos[0]) as im:
-                    first = ImageOps.exif_transpose(im)
-                    size = first.size
             fd, temp_name = tempfile.mkstemp(suffix=".mp4")
             os.close(fd)
             temp_video = Path(temp_name)
@@ -187,7 +225,7 @@ class App:
             try:
                 total = len(photos)
                 for i, photo in enumerate(photos, 1):
-                    frame = prepare_frame(photo, size)
+                    frame = prepare_frame(photo, size, framing)
                     writer.append_data(__import__("numpy").asarray(frame))
                     if i == 1 or i % 5 == 0 or i == total:
                         pct = i * 100 / total
@@ -213,7 +251,7 @@ class App:
             self.ui(lambda: (self.progress.set(100),
                 self.status.set(f"Video terminado: {output}"),
                 self.run_button.config(state="normal"),
-                messagebox.showinfo("Listo", f"El video se creó correctamente:\\n{output}")))
+                messagebox.showinfo("Listo", f"El video se creó correctamente:\n{output}")))
         except Exception as e:
             msg = str(e)
             self.ui(lambda m=msg: (self.status.set("Ocurrió un error."), self.run_button.config(state="normal"),
